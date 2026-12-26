@@ -53,7 +53,7 @@ button{background:#0f5c3f;color:#fff;cursor:pointer}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,addDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBisl18oolQtJIJHeOd6Km5h6s9QE6Mrc4",
@@ -67,7 +67,7 @@ const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 const fail = e => say('সমস্যা হয়েছে: ' + e.code);
-let cart = [], stop = null;
+let cart = [], stop = null, isAdmin = false, products = [];
 
 function el(tag, text, parent){
   const e = document.createElement(tag);
@@ -80,15 +80,28 @@ function drawCart(){
   $('cart').textContent = cart.length ? cart.map(p => p.name).join(', ') + ' | মোট ৳' + total() : 'কার্ট খালি।';
 }
 
-onSnapshot(collection(db,'products'), snap => {
+function drawProducts(){
   $('products').textContent = '';
-  snap.forEach(d => {
-    const p = d.data(), box = el('div','',$('products'));
+  products.forEach(p => {
+    const box = el('div','',$('products'));
     box.className = 'box';
     el('span', p.name + ' | ৳' + p.price + ' ', box);
-    el('button','কার্টে নিন',box).onclick = () => { cart.push(p); drawCart(); };
+    el('button','কার্টে নিন',box).onclick = () => { cart.push({name:p.name, price:p.price}); drawCart(); };
+    if(!isAdmin) return;
+    el('button','দাম বদলান',box).onclick = () => {
+      const price = Number(prompt('নতুন দাম (টাকা)', p.price));
+      if(price > 0) updateDoc(doc(db,'products',p.id), {price}).then(() => say('দাম বদলেছে।')).catch(fail);
+    };
+    el('button','মুছুন',box).onclick = () => {
+      if(confirm(p.name + ' মুছে ফেলবেন?')) deleteDoc(doc(db,'products',p.id)).then(() => say('পণ্য মুছে গেছে।')).catch(fail);
+    };
   });
-  if(snap.empty) el('p','এখনো কোনো পণ্য নেই।',$('products'));
+  if(!products.length) el('p','এখনো কোনো পণ্য নেই।',$('products'));
+}
+onSnapshot(collection(db,'products'), snap => {
+  products = [];
+  snap.forEach(d => products.push({id:d.id, ...d.data()}));
+  drawProducts();
 }, fail);
 
 $('login').onsubmit = e => {
@@ -106,11 +119,15 @@ onAuthStateChanged(auth, async user => {
   $('user').hidden = !user;
   $('oh').hidden = !user;
   $('add').hidden = true;
+  isAdmin = false;
+  drawProducts();
   if(!user) return;
   $('who').textContent = user.email + ' | UID: ' + user.uid;
   let admin = false;
   try { admin = (await getDoc(doc(db,'admins',user.uid))).exists(); } catch(e) { fail(e); }
   $('add').hidden = !admin;
+  isAdmin = admin;
+  drawProducts();
   const col = collection(db,'orders');
   stop = onSnapshot(admin ? col : query(col, where('uid','==',user.uid)), snap => {
     $('orders').textContent = '';
