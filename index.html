@@ -243,6 +243,91 @@ body:not([data-tab=me])>:is(.box:not([id]),#sform,#set,#admin,#add,#oh,#orders){
   }).observe(cart, {childList:true});
   open('home');
 })();
-</script>
+</script> <style>
+#prof{background:linear-gradient(135deg,#ffe3d6,#e3ebff);border-radius:14px;padding:14px;margin:8px 0}
+#prof b{display:block;font-size:1.3rem;word-break:break-all}
+#stat{display:flex;gap:4px;margin-top:10px}
+#stat button{flex:1;margin:0;padding:8px 2px;background:#fff;color:#10213f;font-size:.8rem}
+#stat button.on{background:#ff5a1f;color:#fff}
+body:not([data-tab=me]) #prof{display:none}
+#view{position:fixed;inset:0;z-index:5;background:#fff;overflow:auto;padding:12px 12px 90px}
+#view img{width:100%;max-height:60vh;object-fit:contain}
+#view h3{color:#e8530e;font-size:1.3rem}
+#acts{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px;background:#fff}
+#acts button{flex:1;background:#ff5a1f;border:0}
+#chips{display:flex;flex-wrap:wrap;gap:6px}
+#chips button{background:#eef1f6;color:#334;border:0;margin:0;padding:6px 12px;font-size:.85rem}
+body:not([data-tab=home]) #chips{display:none}
+</style>
+<script>
+(() => {
+  const who = document.getElementById('who'), orders = document.getElementById('orders');
+  const prof = document.createElement('div'); prof.id = 'prof';
+  const name = document.createElement('b'), role = document.createElement('span');
+  const stat = document.createElement('div'); stat.id = 'stat';
+  prof.append(name, role, stat);
+  document.querySelector('h1').after(prof);
+  let pick = '';
+  const items = [['অপেক্ষায়','⏳'],['কনফার্ম','📦'],['ডেলিভারি হয়েছে','🚚'],['বাতিল','↩️']];
+  const draw = () => {
+    const boxes = [...orders.querySelectorAll('.box')];
+    const has = (box, s) => [...box.querySelectorAll('b')].some(b => b.textContent.startsWith('অবস্থা: ' + s));
+    for(const box of boxes) box.hidden = !!pick && !has(box, pick);
+    items.forEach(([s, icon], i) => {
+      const b = stat.children[i];
+      b.textContent = icon + ' ' + s + ' (' + boxes.filter(x => has(x, s)).length + ')';
+      b.className = pick === s ? 'on' : '';
+    });
+  };
+  for(const [s] of items){
+    const b = document.createElement('button'); b.type = 'button';
+    b.onclick = () => { pick = pick === s ? '' : s; draw(); };
+    stat.append(b);
+  }
+  const profile = () => {
+    const [mail, r] = who.textContent.split(' | ');
+    name.textContent = mail ? '🙂 ' + mail.split('@')[0] : '🙂 লগইন করুন';
+    role.textContent = r || 'নিচে ইমেইল ও পাসওয়ার্ড দিন';
+    stat.style.display = mail ? 'flex' : 'none';
+  };
+  new MutationObserver(profile).observe(who, {childList:true});
+  new MutationObserver(draw).observe(orders, {childList:true});
+  profile(); draw();
+})();
+(() => {
+  const list = document.getElementById('products');
+  const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+  list.addEventListener('click', e => {
+    if(e.target.closest('button') || !e.target.closest('.box')) return;
+    const box = e.target.closest('.box'), view = make('div', '', document.body);
+    view.id = 'view';
+    make('button', '← ফিরে যান', view).onclick = () => view.remove();
+    for(const part of box.querySelectorAll('img,h3,p')) view.append(part.cloneNode(true));
+    const add = [...box.querySelectorAll('button')].find(b => b.textContent === 'কার্টে নিন');
+    const acts = make('div', '', view);
+    acts.id = 'acts';
+    make('button', 'এখনই কিনুন', acts).onclick = () => {
+      add.click(); view.remove();
+      const cartTab = document.querySelector('#nav [data-t=cart]');
+      if(cartTab) cartTab.click();
+    };
+    make('button', 'কার্টে নিন', acts).onclick = () => { add.click(); view.remove(); };
+  });
+  const q = document.getElementById('q');
+  if(!q) return;
+  const chips = document.createElement('div');
+  chips.id = 'chips';
+  q.after(chips);
+  const fill = () => {
+    chips.textContent = '';
+    for(const h of [...list.querySelectorAll('h3')].slice(0, 6)){
+      const name = h.textContent.split(' | ')[0];
+      make('button', name, chips).onclick = () => { q.value = q.value === name ? '' : name; q.dispatchEvent(new Event('input')); };
+    }
+  };
+  new MutationObserver(fill).observe(list, {childList:true});
+  fill();
+})();
+                 </script>
 </body>
 </html>
