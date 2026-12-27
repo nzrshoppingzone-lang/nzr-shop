@@ -191,6 +191,31 @@ $('order').onsubmit = async e => {
   } catch(x) { fail(x); }
   drawCart();
 };
+</script> <form id="sform" class="box" hidden>
+  <h3>সেলার আবেদন ফর্ম</h3>
+  <input name="owner" required placeholder="আপনার পুরো নাম">
+  <input name="shop" required placeholder="দোকানের নাম">
+  <input name="mobile" type="tel" required placeholder="মোবাইল নম্বর">
+  <textarea name="addr" required placeholder="ঠিকানা"></textarea>
+  <input name="goods" required placeholder="কী পণ্য বিক্রি করবেন">
+  <button>আবেদন পাঠান</button>
+</form>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore(), f = document.getElementById('sform');
+const apply = document.getElementById('apply'), msg = document.getElementById('msg');
+document.getElementById('pending').before(f);
+onAuthStateChanged(auth, () => f.hidden = true);
+apply.onclick = () => { f.hidden = false; f.scrollIntoView(); };
+f.onsubmit = e => {
+  e.preventDefault();
+  const u = auth.currentUser, data = Object.fromEntries(new FormData(f));
+  const info = [u.email, ...Object.values(data)].join(' | ');
+  setDoc(doc(db,'sellers',u.uid), {...data, email:info, approved:false})
+    .then(() => { f.reset(); f.hidden = true; apply.hidden = true; msg.textContent = 'আবেদন গেছে। অনুমোদনের অপেক্ষা করুন।'; })
+    .catch(x => msg.textContent = 'সমস্যা হয়েছে: ' + x.code);
+};
 </script>
 </body>
 </html>
