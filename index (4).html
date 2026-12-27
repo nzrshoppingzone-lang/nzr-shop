@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NZR Shopping zone</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:720px;padding:16px;background:#f3f7fd;color:#10213f;font:16px/1.5 sans-serif}
+h1{color:#003ec8;border-bottom:6px solid #ff8a00;font-size:1.7rem}
+input,textarea,select,button{font:inherit;padding:10px;margin:4px 0;border:1px solid #c5d0e3;border-radius:8px}
+input,textarea,select{width:100%}
+button{background:#003ec8;color:#fff;cursor:pointer}
+.box{background:#fff;border:1px solid #d8e0ef;border-radius:12px;padding:12px;margin:8px 0}
+.box img{width:100%;height:220px;object-fit:contain}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>NZR Shopping zone</h1>
+<div class="box">
+ <form id="login"><input name="email" type="email" required placeholder="ইমেইল"><input name="pass" type="password" required minlength="6" placeholder="পাসওয়ার্ড"><button name="in">লগইন</button> <button name="up">নতুন অ্যাকাউন্ট</button></form>
+ <div id="user" hidden><p id="who"></p><button id="out">লগআউট</button> <button id="apply" hidden>সেলার হতে চাই</button></div>
+ <p id="msg"></p>
+</div>
+<form id="sform" class="box" hidden><h3>সেলার আবেদন</h3><input name="owner" required placeholder="আপনার পুরো নাম"><input name="shop" required placeholder="দোকানের নাম"><input name="mobile" type="tel" required placeholder="মোবাইল নম্বর"><textarea name="addr" required placeholder="ঠিকানা"></textarea><input name="goods" required placeholder="কী পণ্য বিক্রি করবেন"><button>আবেদন পাঠান</button></form>
+<form id="set" class="box" hidden><h3>অ্যাডমিন সেটিং</h3>
+ <label>ঢাকার ভেতরে ডেলিভারি (৳)<input name="inside" type="number" min="0" required></label>
+ <label>ঢাকার বাইরে ডেলিভারি (৳)<input name="outside" type="number" min="0" required></label>
+ <label>বিকাশ নম্বর<input name="bkash" type="tel"></label>
+ <label>নগদ নম্বর<input name="nagad" type="tel"></label>
+ <label>কমিশন (%)<input name="rate" type="number" min="0" max="100" required></label>
+ <button>সেভ করুন</button></form>
+<div id="admin"></div>
+<form id="add" class="box" hidden><h3>পণ্য যোগ করুন</h3><input name="pname" required placeholder="পণ্যের নাম"><input name="price" type="number" min="1" required placeholder="দাম (টাকা)"><textarea name="desc" placeholder="পণ্যের বিবরণ"></textarea><input name="photo" type="file" accept="image/*"><button>যোগ করুন</button></form>
+<h2>পণ্য</h2>
+<div id="products"></div>
+<form id="order" class="box"><h3>কার্ট</h3><div id="cart"></div>
+ <select name="area"><option value="inside">ঢাকার ভেতরে</option><option value="outside">ঢাকার বাইরে</option></select>
+ <p id="pay"></p>
+ <select name="method"><option>বিকাশ</option><option>নগদ</option></select>
+ <input name="trx" required placeholder="ডেলিভারি চার্জের TrxID">
+ <input name="cname" required placeholder="আপনার নাম"><input name="phone" type="tel" required placeholder="মোবাইল নম্বর"><textarea name="address" required placeholder="পূর্ণ ঠিকানা"></textarea>
+ <button>অর্ডার কনফার্ম করুন</button></form>
+<h2 id="oh" hidden>অর্ডার</h2>
+<div id="orders"></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp({apiKey:"AIzaSyBisl18oolQtJIJHeOd6Km5h6s9QE6Mrc4",authDomain:"nzr-shopping-zone.firebaseapp.com",projectId:"nzr-shopping-zone",appId:"1:446235467782:web:e955531d2bbfd92182e387"});
+const auth = getAuth(app), db = getFirestore(app), $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t, fail = x => say('সমস্যা হয়েছে: ' + (x.code || x.message));
+let cfg = {inside:80,outside:160,bkash:'',nagad:'',rate:10}, products = [], cart = [], orders = [], shops = {}, stops = [], isAdmin = false, isSeller = false;
+function el(tag, text, parent, cls){ const e = document.createElement(tag); e.textContent = text; if(cls) e.className = cls; parent.appendChild(e); return e; }
+function btn(text, parent, fn){ const b = el('button', text, parent); b.type = 'button'; b.onclick = fn; return b; }
+const sum = a => a.reduce((s,x) => s + x, 0);
+
+function drawProducts(){
+  const list = $('products'); list.textContent = '';
+  for(const p of products){
+    const box = el('div','',list,'box');
+    if(p.img) el('img','',box).src = p.img;
+    el('h3', p.name + ' | ৳' + p.price, box);
+    if(p.desc) el('p', p.desc, box);
+    btn('কার্টে নিন', box, () => { cart.push({name:p.name, price:p.price, sellerId:p.sellerId || ''}); drawCart(); });
+    if(!isAdmin && !(isSeller && p.sellerId === auth.currentUser.uid)) continue;
+    btn('দাম বদলান', box, () => { const price = Number(prompt('নতুন দাম', p.price)); if(price > 0) updateDoc(doc(db,'products',p.id), {price}).catch(fail); });
+    btn('মুছুন', box, () => { if(confirm(p.name + ' মুছবেন?')) deleteDoc(doc(db,'products',p.id)).catch(fail); });
+  }
+  if(!products.length) el('p','এখনো কোনো পণ্য নেই।',list);
+}
+function drawCart(){
+  const c = $('cart'), area = $('order').area.value; c.textContent = '';
+  const o = $('order').area.options;
+  o[0].text = 'ঢাকার ভেতরে: ডেলিভারি ৳' + cfg.inside;
+  o[1].text = 'ঢাকার বাইরে: ডেলিভারি ৳' + cfg.outside;
+  cart.forEach((p,i) => btn('✕', el('p', p.name + ' ৳' + p.price + ' ', c), () => { cart.splice(i,1); drawCart(); }));
+  const parcels = new Set(cart.map(p => p.sellerId)).size, fee = cfg[area] * parcels;
+  el('b', cart.length ? 'পণ্য ৳' + sum(cart.map(p => p.price)) + ' + ডেলিভারি ৳' + fee + (parcels > 1 ? ' (' + parcels + 'টি দোকান)' : '') : 'কার্ট খালি।', c);
+  $('pay').textContent = 'আগে ডেলিভারি চার্জ ৳' + fee + ' Send Money করুন। বিকাশ: ' + (cfg.bkash || 'দেওয়া হয়নি') + ' | নগদ: ' + (cfg.nagad || 'দেওয়া হয়নি') + '। পণ্যের দাম ডেলিভারির সময় দেবেন।';
+}
+function drawOrders(){
+  const list = $('orders'); list.textContent = '';
+  for(const o of orders){
+    const box = el('div','',list,'box'), shop = shops[o.sellerId];
+    if(isAdmin) el('h3', 'দোকান: ' + (shop ? shop.shop || shop.email : 'NZR (নিজস্ব)'), box);
+    el('p', o.name + ', ' + o.phone + ', ' + o.address, box);
+    el('p', o.items.map(i => i.name + ' ৳' + i.price).join(', ') + ' | পণ্য ৳' + o.total, box);
+    if(o.trx) el('p', 'ডেলিভারি ৳' + o.delivery + ' (' + o.method + ', TrxID: ' + o.trx + ')', box);
+    el('b', 'অবস্থা: ' + (o.status || 'অপেক্ষায়') + (o.paid ? ' | সেলার পরিশোধিত' : '') + ' ', box);
+    const set = status => updateDoc(o.ref, {status}).catch(fail);
+    if((isAdmin || isSeller) && !o.status){ btn('কনফার্ম', box, () => set('কনফার্ম')); btn('বাতিল', box, () => set('বাতিল')); }
+    if(isAdmin && (!o.status || o.status === 'কনফার্ম')) btn('ডেলিভারি হয়েছে', box, () => set('ডেলিভারি হয়েছে'));
+  }
+  if(!orders.length) el('p','এখনো কোনো অর্ডার নেই।',list);
+}
+function drawAdmin(){
+  const panel = $('admin'); panel.textContent = '';
+  if(!isAdmin) return;
+  for(const [id, s] of Object.entries(shops)){
+    const box = el('div','',panel,'box');
+    el('h3', s.shop || s.email, box);
+    if(!s.approved){ el('p', s.email, box); btn('অনুমোদন দিন', box, () => updateDoc(doc(db,'sellers',id), {approved:true}).catch(fail)); continue; }
+    const due = orders.filter(o => o.sellerId === id && o.status === 'ডেলিভারি হয়েছে' && !o.paid);
+    const total = sum(due.map(o => o.total)), fee = Math.round(total * cfg.rate / 100);
+    el('p', (s.mobile || '') + ' | বিক্রি ৳' + total + ' − কমিশন ৳' + fee, box);
+    el('b', 'সেলারকে দিতে হবে: ৳' + (total - fee) + ' ', box);
+    if(due.length) btn('টাকা দিয়েছি', box, () => { if(confirm('৳' + (total - fee) + ' দিয়েছেন?')) due.forEach(o => updateDoc(o.ref, {paid:true}).catch(fail)); });
+    btn('সেলার বন্ধ করুন', box, () => { if(confirm('বন্ধ করবেন?')) updateDoc(doc(db,'sellers',id), {approved:false}).catch(fail); });
+  }
+}
+
+onSnapshot(collection(db,'products'), snap => { products = []; snap.forEach(d => products.push({id:d.id, ...d.data()})); drawProducts(); }, fail);
+onSnapshot(doc(db,'settings','shop'), d => {
+  cfg = {...cfg, ...d.data()};
+  for(const k in cfg) if($('set')[k]) $('set')[k].value = cfg[k];
+  drawCart(); drawAdmin();
+}, fail);
+$('order').area.onchange = drawCart;
+drawCart();
+
+onAuthStateChanged(auth, async user => {
+  stops.forEach(s => s()); stops = []; orders = []; shops = {}; isAdmin = isSeller = false;
+  let seller = null;
+  if(user) try {
+    isAdmin = (await getDoc(doc(db,'admins',user.uid))).exists();
+    const s = await getDoc(doc(db,'sellers',user.uid)); if(s.exists()) seller = s.data();
+  } catch(x) { fail(x); }
+  isSeller = !!seller && seller.approved === true;
+  $('login').hidden = !!user; $('user').hidden = !user; $('oh').hidden = !user;
+  $('who').textContent = user ? user.email + ' | ' + (isAdmin ? 'অ্যাডমিন' : isSeller ? 'সেলার' : seller ? 'সেলার (অনুমোদন নেই)' : 'কাস্টমার') : '';
+  $('apply').hidden = isAdmin || !!seller; $('sform').hidden = true;
+  $('set').hidden = !isAdmin; $('add').hidden = !(isAdmin || isSeller); $('order').hidden = isSeller;
+  $('oh').textContent = isAdmin ? 'সব অর্ডার' : isSeller ? 'আমার কাছে আসা অর্ডার' : 'আমার অর্ডার';
+  drawProducts(); drawAdmin(); $('orders').textContent = '';
+  if(!user) return;
+  if(isAdmin) stops.push(onSnapshot(collection(db,'sellers'), snap => { shops = {}; snap.forEach(d => shops[d.id] = d.data()); drawAdmin(); drawOrders(); }, fail));
+  const col = collection(db,'orders');
+  stops.push(onSnapshot(isAdmin ? col : query(col, where(isSeller ? 'sellerId' : 'uid','==',user.uid)), snap => {
+    orders = []; snap.forEach(d => orders.push({ref:d.ref, ...d.data()}));
+    orders.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    drawOrders(); drawAdmin();
+  }, fail));
+});
+
+$('login').onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  const fn = e.submitter.name === 'up' ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+  fn(auth, f.email.value, f.pass.value).then(() => { say(''); f.reset(); }).catch(fail);
+};
+$('out').onclick = () => signOut(auth);
+$('apply').onclick = () => { $('sform').hidden = false; $('sform').scrollIntoView(); };
+$('sform').onsubmit = e => {
+  e.preventDefault(); const u = auth.currentUser, data = Object.fromEntries(new FormData(e.target));
+  setDoc(doc(db,'sellers',u.uid), {...data, email:u.email, approved:false})
+    .then(() => { e.target.reset(); $('sform').hidden = $('apply').hidden = true; say('আবেদন গেছে।'); }).catch(fail);
+};
+$('set').onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  setDoc(doc(db,'settings','shop'), {inside:Number(f.inside.value), outside:Number(f.outside.value), bkash:f.bkash.value.trim(), nagad:f.nagad.value.trim(), rate:Number(f.rate.value)})
+    .then(() => say('সেটিং সেভ হয়েছে।')).catch(fail);
+};
+async function shrink(file){
+  const b = await createImageBitmap(file), r = Math.min(1, 600 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = b.width * r; c.height = b.height * r;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(b,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+$('add').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  try {
+    say('যোগ হচ্ছে...');
+    const p = {name:f.pname.value, price:Number(f.price.value), desc:f.desc.value, sellerId:auth.currentUser.uid};
+    if(f.photo.files[0]) p.img = await shrink(f.photo.files[0]);
+    await addDoc(collection(db,'products'), p); f.reset(); say('পণ্য যোগ হয়েছে।');
+  } catch(x) { fail(x); }
+};
+$('order').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  if(!auth.currentUser) return alert('অর্ডার করতে আগে লগইন করুন।');
+  if(!cart.length) return alert('কার্টে পণ্য যোগ করুন।');
+  const method = f.method.value;
+  if(!(method === 'বিকাশ' ? cfg.bkash : cfg.nagad)) return alert(method + ' নম্বর এখনো দেওয়া হয়নি।');
+  try {
+    for(const sellerId of new Set(cart.map(p => p.sellerId))){
+      const items = cart.filter(p => p.sellerId === sellerId);
+      await addDoc(collection(db,'orders'), {uid:auth.currentUser.uid, sellerId, items, total:sum(items.map(p => p.price)),
+        area:f.area.value, delivery:cfg[f.area.value], method, trx:f.trx.value.trim(),
+        name:f.cname.value, phone:f.phone.value, address:f.address.value, createdAt:serverTimestamp()});
+      cart = cart.filter(p => p.sellerId !== sellerId);
+    }
+    f.reset(); alert('অর্ডার পাঠানো হয়েছে।');
+  } catch(x) { fail(x); alert('অর্ডার যায়নি: ' + x.code); }
+  drawCart();
+};
+</script>
+</body>
+</html>
