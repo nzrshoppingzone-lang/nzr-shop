@@ -196,6 +196,53 @@ $('order').onsubmit = async e => {
   } catch(x) { fail(x); alert('অর্ডার যায়নি: ' + x.code); }
   drawCart();
 };
+</script> <style>
+body{padding-bottom:90px}
+body>h2:not([id]){display:none}
+#q{border:2px solid #ff5a1f;border-radius:14px}
+#products{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+#products>p{grid-column:1/-1}
+#products .box{margin:0;padding:8px}
+#products .box img{height:160px}
+#products h3{margin:4px 0;font-size:1rem;color:#e8530e}
+#products p{margin:2px 0;font-size:.85rem}
+#products button{width:100%;padding:7px;font-size:.9rem}
+#nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid #d8e0ef}
+#nav button{flex:1;background:none;color:#667;border:0;margin:0}
+#nav button.on{color:#ff5a1f;font-weight:700}
+body:not([data-tab=home]) :is(#q,#products){display:none}
+body:not([data-tab=cart])>#order{display:none}
+body:not([data-tab=me])>:is(.box:not([id]),#sform,#set,#admin,#add,#oh,#orders){display:none}
+</style>
+<script>
+(() => {
+  const list = document.getElementById('products'), cart = document.getElementById('cart');
+  const q = document.createElement('input');
+  q.id = 'q'; q.type = 'search'; q.placeholder = '🔍 পণ্য খুঁজুন';
+  document.querySelector('h1').after(q);
+  const find = () => { for(const b of list.children) b.hidden = !b.textContent.toLowerCase().includes(q.value.trim().toLowerCase()); };
+  q.oninput = find;
+  new MutationObserver(find).observe(list, {childList:true});
+  const nav = document.createElement('div');
+  nav.id = 'nav';
+  document.body.append(nav);
+  const tabs = {home:'🏠 হোম', cart:'🛒 কার্ট', me:'👤 অ্যাকাউন্ট'};
+  const open = t => {
+    document.body.dataset.tab = t;
+    for(const b of nav.children) b.className = b.dataset.t === t ? 'on' : '';
+    scrollTo(0,0);
+  };
+  for(const [t, label] of Object.entries(tabs)){
+    const b = document.createElement('button');
+    b.dataset.t = t; b.textContent = label; b.onclick = () => open(t);
+    nav.append(b);
+  }
+  new MutationObserver(() => {
+    const n = cart.querySelectorAll('p').length;
+    nav.children[1].textContent = tabs.cart + (n ? ' (' + n + ')' : '');
+  }).observe(cart, {childList:true});
+  open('home');
+})();
 </script>
 </body>
 </html>
