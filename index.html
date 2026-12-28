@@ -709,6 +709,67 @@ onAuthStateChanged(auth, async user => {
   };
   load();
 });
-</script>
+</script> <style>
+#products .box.hot{order:-1;border:2px solid #ff5a1f}
+body:not([data-tab=me]) #req{display:none}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore(), list = document.getElementById('products');
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+let products = [], admin = false;
+function mark(){
+  for(const box of list.children){
+    const h = box.querySelector('h3'); if(!h) continue;
+    const p = products.find(x => h.textContent === x.name + ' | ৳' + x.price);
+    if(!p) continue;
+    box.classList.toggle('hot', !!p.featured);
+    box.querySelectorAll('.extra').forEach(e => e.remove());
+    if(p.featured) make('b', '⚡ বিশেষ অফার', box).className = 'extra';
+    if(admin){
+      const b = make('button', p.featured ? 'অফার থেকে সরান' : '⭐ অফারে দিন', box);
+      b.className = 'extra';
+      b.onclick = () => updateDoc(doc(db,'products',p.id), {featured:!p.featured}).catch(x => alert('সমস্যা: ' + x.code));
+    }
+  }
+}
+new MutationObserver(mark).observe(list, {childList:true});
+onSnapshot(collection(db,'products'), s => { products = []; s.forEach(d => products.push({id:d.id, ...d.data()})); mark(); });
+
+const req = make('div', '', document.body); req.className = 'box'; req.id = 'req';
+async function send(text){
+  const u = auth.currentUser;
+  try {
+    await setDoc(doc(db,'chats',u.uid), {name:u.email, from:u.uid, last:text, at:serverTimestamp()}, {merge:true});
+    await addDoc(collection(db,'chats',u.uid,'messages'), {from:u.uid, text, at:serverTimestamp()});
+    alert('অনুরোধ পাঠানো হয়েছে। উত্তর পাবেন "মেসেজ" অংশে।');
+  } catch(x) { alert('যায়নি: ' + x.code); }
+}
+function ask(label, title, fields){
+  make('button', label, req).onclick = () => {
+    const answers = [];
+    for(const f of fields){
+      const v = prompt(f); if(!v?.trim()) return;
+      answers.push(f + ': ' + v.trim());
+    }
+    send(title + '\n' + answers.join('\n'));
+  };
+}
+onAuthStateChanged(auth, async user => {
+  req.textContent = ''; req.hidden = true; admin = false; mark();
+  if(!user) return;
+  admin = (await getDoc(doc(db,'admins',user.uid))).exists();
+  if(admin) return mark();
+  const seller = (await getDoc(doc(db,'sellers',user.uid))).data()?.approved === true;
+  req.hidden = false;
+  make('h3', 'অনুরোধ', req);
+  if(seller) ask('💸 টাকা তোলার অনুরোধ', 'টাকা তোলার অনুরোধ', ['কত টাকা', 'বিকাশ/নগদ নম্বর']);
+  else {
+    ask('↩️ রিফান্ড চাই', 'রিফান্ড অনুরোধ', ['কোন পণ্য ও কবে অর্ডার', 'সমস্যা কী', 'টাকা ফেরতের বিকাশ/নগদ নম্বর']);
+    ask('📝 অভিযোগ করুন', 'অভিযোগ', ['আপনার অভিযোগ লিখুন']);
+  }
+});
+ </script>
 </body>
 </html>
