@@ -328,6 +328,50 @@ body:not([data-tab=home]) #chips{display:none}
   new MutationObserver(fill).observe(list, {childList:true});
   fill();
 })();
-                 </script>
+                 </script> <style>
+#menu button{display:block;width:100%;text-align:left;background:#fff;color:#10213f;border:0;border-bottom:1px solid #e5eaf3;border-radius:0;margin:0;padding:14px}
+#menu .info{padding:10px 14px;background:#eef2f9;white-space:pre-line}
+body:not([data-tab=me]) #menu{display:none}
+</style>
+<script type="module">
+import {getAuth,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const auth = getAuth(), $ = id => document.getElementById(id);
+const menu = document.createElement('div'); menu.id = 'menu'; menu.className = 'box';
+$('orders').after(menu);
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+const item = (label, fn) => { const b = make('button', label, menu); b.type = 'button'; b.onclick = () => fn(b); };
+const info = text => b => {
+  if(b.nextElementSibling?.className === 'info') return b.nextElementSibling.remove();
+  const d = make('div', text, menu); d.className = 'info'; b.after(d);
+};
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('me')) || {}; } catch(e) {}
+const fill = () => { const f = $('order'); for(const k of ['cname','phone','address']) if(saved[k] && !f[k].value) f[k].value = saved[k]; };
+item('👤 আমার তথ্য ও ঠিকানা', b => {
+  if(b.nextElementSibling?.className === 'info') return b.nextElementSibling.remove();
+  const f = document.createElement('form'); f.className = 'info'; b.after(f);
+  for(const [k, label] of [['cname','নাম'],['phone','মোবাইল'],['address','ঠিকানা']]){
+    const i = make('input', '', f); i.name = k; i.placeholder = label; i.value = saved[k] || '';
+  }
+  make('button', 'সেভ করুন', f);
+  f.onsubmit = e => {
+    e.preventDefault(); saved = Object.fromEntries(new FormData(f));
+    try { localStorage.setItem('me', JSON.stringify(saved)); } catch(x) {}
+    for(const k in saved) $('order')[k].value = saved[k];
+    f.remove(); alert('এই ফোনে সেভ হয়েছে।');
+  };
+});
+item('📦 আমার অর্ডার', () => $('oh').scrollIntoView());
+item('🏪 দোকান খুলুন (সেলার)', () => $('apply').hidden ? alert('কাস্টমার অ্যাকাউন্টে লগইন করুন, অথবা আপনার আবেদন আগেই আছে।') : $('apply').click());
+item('🔒 পাসওয়ার্ড বদলান', () => {
+  if(!auth.currentUser) return alert('আগে লগইন করুন।');
+  sendPasswordResetEmail(auth, auth.currentUser.email).then(() => alert('আপনার ইমেইলে লিংক পাঠানো হয়েছে।')).catch(x => alert('সমস্যা: ' + x.code));
+});
+item('🌐 ভাষা / Language', info('Chrome-এর ⋮ মেনু থেকে Translate চাপুন।'));
+item('❓ সাধারণ প্রশ্ন', info('অর্ডারের সময় ডেলিভারি চার্জ বিকাশ/নগদে আগে দিতে হয়।\nপণ্যের দাম ডেলিভারির সময় দেবেন।\nঅর্ডারের অবস্থা "আমার অর্ডার" অংশে দেখা যায়।'));
+item('📞 যোগাযোগ', info('ইমেইল: nzrshoppingzone@gmail.com'));
+item('🚪 লগআউট', () => $('out').click());
+fill();
+</script>
 </body>
 </html>
