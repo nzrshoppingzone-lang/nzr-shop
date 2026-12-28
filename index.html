@@ -448,6 +448,94 @@ onAuthStateChanged(auth, async user => {
     });
   });
 });
-</script>
+</script> <style>
+#chat button,#chat p{display:block;width:100%;text-align:left}
+#talk{position:fixed;inset:0;z-index:8;background:#fff;display:flex;flex-direction:column;padding:10px}
+#talk .msgs{flex:1;overflow:auto}
+#talk .msgs p{background:#eef1f6;border-radius:10px;padding:8px;margin:6px 40px 6px 0;white-space:pre-wrap}
+#talk .msgs p.me{background:#dbe7ff;margin:6px 0 6px 40px}
+#toast{position:fixed;top:10px;left:10px;right:10px;z-index:9;background:#10213f;color:#fff;padding:14px;border-radius:12px}
+body:not([data-tab=chat]) #chat{display:none}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,onSnapshot,query,where,orderBy,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore();
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+const chat = make('div', '', document.body); chat.id = 'chat'; chat.className = 'box';
+const nav = document.getElementById('nav');
+const tab = make('button', '💬 মেসেজ', nav); tab.dataset.t = 'chat';
+tab.onclick = () => { document.body.dataset.tab = 'chat'; for(const b of nav.children) b.className = b === tab ? 'on' : ''; };
+let stops = [], stopTalk = null;
+const toast = text => {
+  const t = make('div', '🔔 ' + text, document.body); t.id = 'toast';
+  navigator.vibrate?.(200); setTimeout(() => t.remove(), 5000);
+};
+const close = () => { stopTalk?.(); stopTalk = null; document.getElementById('talk')?.remove(); };
+function talk(title, path, thread){
+  close();
+  const view = make('div', '', document.body); view.id = 'talk';
+  make('button', '← ' + title, view).onclick = close;
+  const msgs = make('div', '', view); msgs.className = 'msgs';
+  const form = make('form', '', view), input = make('input', '', form);
+  input.placeholder = 'মেসেজ লিখুন'; input.required = true; input.maxLength = 500;
+  make('button', 'পাঠান', form);
+  stopTalk = onSnapshot(query(collection(db, ...path), orderBy('at')), snap => {
+    msgs.textContent = '';
+    snap.forEach(d => { const m = d.data(), p = make('p', m.text, msgs); if(m.from === auth.currentUser.uid) p.className = 'me'; });
+    msgs.scrollTop = msgs.scrollHeight;
+  }, x => toast('সমস্যা: ' + x.code));
+  form.onsubmit = async e => {
+    e.preventDefault(); const text = input.value.trim(); if(!text) return; input.value = '';
+    try {
+      if(thread) await setDoc(doc(db,'chats',thread.id), {name:thread.name, from:auth.currentUser.uid, last:text, at:serverTimestamp()}, {merge:true});
+      await addDoc(collection(db, ...path), {from:auth.currentUser.uid, text, at:serverTimestamp()});
+    } catch(x) { toast('যায়নি: ' + x.code); }
+  };
+}
+function watch(ref, draw, news){
+  let first = true;
+  stops.push(onSnapshot(ref, snap => {
+    if(!first) snap.docChanges().forEach(news);
+    first = false; draw(snap);
+  }, x => toast('সমস্যা: ' + x.code)));
+}
+onAuthStateChanged(auth, async user => {
+  stops.forEach(s => s()); stops = []; close(); chat.textContent = '';
+  if(!user) return void make('p', 'মেসেজ দেখতে অ্যাকাউন্টে লগইন করুন।', chat);
+  const admin = (await getDoc(doc(db,'admins',user.uid))).exists();
+  const s = await getDoc(doc(db,'sellers',user.uid));
+  const seller = s.exists() && s.data().approved === true;
+  make('h3', 'সাপোর্ট', chat);
+  const support = make('div', '', chat);
+  make('h3', 'অর্ডারের চ্যাট', chat);
+  const list = make('div', '', chat);
+  if(admin){
+    watch(collection(db,'chats'), snap => {
+      support.textContent = '';
+      snap.forEach(d => make('button', d.data().name + ': ' + d.data().last, support).onclick = () => talk(d.data().name, ['chats',d.id,'messages'], {id:d.id, name:d.data().name}));
+    }, c => { const m = c.doc.data(); if(c.type !== 'removed' && m.from !== user.uid) toast('নতুন মেসেজ: ' + m.name); });
+  } else {
+    make('button', '🎧 NZR সাপোর্টে লিখুন', support).onclick = () => talk('NZR সাপোর্ট', ['chats',user.uid,'messages'], {id:user.uid, name:user.email});
+    let first = true;
+    stops.push(onSnapshot(doc(db,'chats',user.uid), d => {
+      if(!first && d.exists() && d.data().from !== user.uid) toast('সাপোর্ট থেকে মেসেজ এসেছে');
+      first = false;
+    }));
+  }
+  const col = collection(db,'orders');
+  watch(admin ? col : query(col, where(seller ? 'sellerId' : 'uid','==',user.uid)), snap => {
+    list.textContent = '';
+    snap.forEach(d => {
+      const title = d.data().items.map(i => i.name).join(', ') + ' ৳' + d.data().total;
+      make('button', '💬 ' + title, list).onclick = () => talk(title, ['orders',d.id,'messages']);
+    });
+  }, c => {
+    const o = c.doc.data();
+    if(c.type === 'added' && (admin || seller)) toast('নতুন অর্ডার এসেছে!');
+    if(c.type === 'modified' && o.status) toast('অর্ডারের অবস্থা: ' + o.status);
+  });
+});
+ </script>
 </body>
 </html>
