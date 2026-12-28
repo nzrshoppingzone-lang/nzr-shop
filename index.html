@@ -536,6 +536,12 @@ onAuthStateChanged(auth, async user => {
     if(c.type === 'modified' && o.status) toast('অর্ডারের অবস্থা: ' + o.status);
   });
 });
- </script>
+ </script> <style>
+#nav button{font-size:.8rem;padding:10px 2px;white-space:nowrap}
+#nav [data-t=home]{order:1}
+#nav [data-t=chat]{order:2}
+#nav [data-t=cart]{order:3}
+#nav [data-t=me]{order:4}
+ </style>
 </body>
 </html>
