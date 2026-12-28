@@ -650,6 +650,65 @@ onAuthStateChanged(auth, async user => {
     a.click();
   };
 });
-     </script>
+     </script> <style>
+html.dark{filter:invert(1) hue-rotate(180deg);background:#fff}
+html.dark img{filter:invert(1) hue-rotate(180deg)}
+#ban{background:#ff5a1f;color:#fff;border-radius:12px;padding:14px;margin:8px 0;font-weight:700;white-space:pre-line}
+body:not([data-tab=home]) #ban{display:none}
+body:not([data-tab=me]) :is(#dash,#dk){display:none}
+#dash .row{border-top:1px solid #e5eaf3;padding:6px 0}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore();
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+const root = document.documentElement;
+try { if(localStorage.getItem('dark')) root.classList.add('dark'); } catch(e) {}
+const dk = make('button', '🌙 ডার্ক / লাইট মোড', document.body); dk.id = 'dk';
+dk.onclick = () => { const on = root.classList.toggle('dark'); try { localStorage.setItem('dark', on ? '1' : ''); } catch(e) {} };
+const ban = make('div', '', document.body); ban.id = 'ban'; ban.hidden = true;
+document.querySelector('h1').after(ban);
+onSnapshot(doc(db,'settings','banner'), d => { ban.textContent = d.data()?.text || ''; ban.hidden = !ban.textContent; });
+const dash = make('div', '', document.body); dash.className = 'box'; dash.id = 'dash';
+document.getElementById('set').before(dash);
+const read = async name => { const a = []; (await getDocs(collection(db,name))).forEach(d => a.push({id:d.id, ref:d.ref, ...d.data()})); return a; };
+onAuthStateChanged(auth, async user => {
+  dash.textContent = ''; dash.hidden = true;
+  if(!user) return;
+  const admin = (await getDoc(doc(db,'admins',user.uid))).exists();
+  if(!admin){
+    const s = (await getDoc(doc(db,'sellers',user.uid))).data();
+    if(s?.warning){ dash.hidden = false; make('b', '⚠️ অ্যাডমিনের সতর্কবার্তা: ' + s.warning, dash); }
+    return;
+  }
+  dash.hidden = false;
+  make('h3', 'ড্যাশবোর্ড', dash);
+  const out = make('div', '', dash), list = make('div', '', dash);
+  const load = async () => {
+    const [products, orders, sellers] = [await read('products'), await read('orders'), await read('sellers')];
+    const rate = (await getDoc(doc(db,'settings','shop'))).data()?.rate ?? 5;
+    const done = orders.filter(o => o.status === 'ডেলিভারি হয়েছে'), shops = sellers.filter(s => s.approved);
+    const sales = done.reduce((s,o) => s + o.total, 0);
+    out.style.whiteSpace = 'pre-line';
+    out.textContent = 'অর্ডার করা কাস্টমার: ' + new Set(orders.map(o => o.uid)).size + '\nচালু দোকান: ' + shops.length + ' | আবেদন/বন্ধ: ' + (sellers.length - shops.length) + '\nপণ্য: ' + products.length + ' | অর্ডার: ' + orders.length + '\nঅপেক্ষমাণ: ' + orders.filter(o => !o.status).length + '\nডেলিভারি হওয়া বিক্রি: ৳' + sales + '\nকমিশন (' + rate + '%): ৳' + Math.round(sales * rate / 100);
+    list.textContent = '';
+    for(const s of shops){
+      const row = make('div', (s.shop || s.email) + ' ', list); row.className = 'row';
+      make('button', 'সতর্ক করুন', row).onclick = async () => {
+        const warning = prompt('সতর্কবার্তা লিখুন (মুছতে খালি রাখুন)', s.warning || '');
+        if(warning === null) return;
+        await updateDoc(s.ref, {warning}); s.warning = warning; alert('সেভ হয়েছে।');
+      };
+    }
+  };
+  make('button', '🔄 হালনাগাদ', dash).onclick = load;
+  make('button', '📢 ব্যানার / অফার লিখুন', dash).onclick = async () => {
+    const text = prompt('ব্যানারের লেখা (মুছতে খালি রাখুন)', ban.textContent);
+    if(text !== null) setDoc(doc(db,'settings','banner'), {text}).catch(x => alert('সমস্যা: ' + x.code));
+  };
+  load();
+});
+</script>
 </body>
 </html>
