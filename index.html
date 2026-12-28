@@ -542,6 +542,73 @@ onAuthStateChanged(auth, async user => {
 #nav [data-t=chat]{order:2}
 #nav [data-t=cart]{order:3}
 #nav [data-t=me]{order:4}
- </style>
+ </style> <style>
+body:not([data-tab=me]) #tax{display:none}
+#tax .row{border-top:1px solid #e5eaf3;padding:6px 0;white-space:pre-line}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore();
+const make = (tag, text, parent, cls) => { const e = document.createElement(tag); e.textContent = text; if(cls) e.className = cls; parent.appendChild(e); return e; };
+const box = make('div', '', document.body, 'box'); box.id = 'tax';
+const fields = [['vat','কমিশনের ওপর ভ্যাট %',15],['tds','সেলারের উৎসে কর %',0],['gateway','পেমেন্ট গেটওয়ে ফি %',0],['packing','প্যাকেজিং ফি (প্রতি অর্ডার ৳)',0],['service','সার্ভিস ফি (প্রতি অর্ডার ৳)',0],['cancel','বাতিল ফি (প্রতি অর্ডার ৳)',0],['bin','আপনার BIN নম্বর','']];
+const money = n => '৳' + n.toFixed(2);
+onAuthStateChanged(auth, async user => {
+  box.textContent = ''; box.hidden = true;
+  if(!user || !(await getDoc(doc(db,'admins',user.uid))).exists()) return;
+  box.hidden = false;
+  const cfg = Object.fromEntries(fields.map(([k,,v]) => [k, v]));
+  Object.assign(cfg, (await getDoc(doc(db,'settings','fees'))).data());
+  make('h3', 'ভ্যাট, ট্যাক্স ও ফি', box);
+  const form = make('form', '', box);
+  for(const [k, label] of fields){
+    const i = make('input', '', make('label', label, form));
+    i.name = k; i.value = cfg[k];
+    if(k !== 'bin'){ i.type = 'number'; i.min = 0; i.step = 'any'; i.required = true; }
+  }
+  make('button', 'সেভ করুন', form);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    for(const [k] of fields) cfg[k] = k === 'bin' ? form[k].value.trim() : Number(form[k].value);
+    try { await setDoc(doc(db,'settings','fees'), cfg); alert('সেভ হয়েছে।'); } catch(x) { alert('সমস্যা: ' + x.code); }
+  };
+  make('h3', 'মাসিক রিপোর্ট', box);
+  const month = make('input', '', box); month.type = 'month'; month.value = new Date().toISOString().slice(0,7);
+  const go = make('button', 'রিপোর্ট দেখুন', box), out = make('div', '', box);
+  go.onclick = async () => {
+    out.textContent = 'লোড হচ্ছে...';
+    const rate = (await getDoc(doc(db,'settings','shop'))).data()?.rate ?? 10;
+    const shops = {};
+    (await getDocs(collection(db,'sellers'))).forEach(d => shops[d.id] = d.data().shop || d.data().email);
+    const rows = [];
+    (await getDocs(collection(db,'orders'))).forEach(d => {
+      const o = d.data(), date = o.createdAt?.toDate();
+      if(date && date.toLocaleDateString('en-CA').slice(0,7) === month.value) rows.push({id:d.id.slice(0,6), date:date.toLocaleDateString('en-CA'), shop:shops[o.sellerId] || 'NZR', ...o});
+    });
+    out.textContent = '';
+    make('h3', 'সেলার ট্যাক্স রিপোর্ট', out);
+    const total = {sales:0, commission:0, vat:0, tds:0, delivery:0};
+    rows.forEach(o => total.delivery += o.status === 'বাতিল' ? 0 : o.delivery || 0);
+    for(const name of new Set(rows.map(o => o.shop))){
+      if(name === 'NZR') continue;
+      const list = rows.filter(o => o.shop === name), done = list.filter(o => o.status === 'ডেলিভারি হয়েছে');
+      const sales = done.reduce((s,o) => s + o.total, 0);
+      const commission = sales * rate / 100, vat = commission * cfg.vat / 100, tds = sales * cfg.tds / 100;
+      const fees = sales * cfg.gateway / 100 + done.length * (cfg.packing + cfg.service) + list.filter(o => o.status === 'বাতিল').length * cfg.cancel;
+      total.sales += sales; total.commission += commission; total.vat += vat; total.tds += tds;
+      make('div', name + '\nবিক্রি ' + money(sales) + ' | কমিশন ' + money(commission) + '\nভ্যাট ' + money(vat) + ' | উৎসে কর ' + money(tds) + ' | অন্য ফি ' + money(fees) + '\nপাওনা ' + money(sales - commission - vat - tds - fees), out, 'row');
+    }
+    make('h3', 'মাসিক মোট', out);
+    make('div', 'সেলার বিক্রি ' + money(total.sales) + '\nকমিশন ' + money(total.commission) + '\nভ্যাট ' + money(total.vat) + '\nউৎসে কর ' + money(total.tds) + '\nডেলিভারি চার্জ ' + money(total.delivery), out, 'row');
+    make('h3', 'লেনদেনের ইতিহাস', out);
+    for(const o of rows){
+      const line = make('div', o.date + ' | #' + o.id + ' | ' + o.shop + '\n৳' + o.total + ' + ডেলিভারি ৳' + (o.delivery || 0) + ' | ' + (o.trx || '-') + ' | ' + (o.status || 'অপেক্ষায়'), out, 'row');
+      make('button', 'চালান', line).onclick = () => alert('NZR Shopping zone (খসড়া চালান)\nBIN: ' + (cfg.bin || '-') + '\nনং: ' + o.id + ' | ' + o.date + '\nদোকান: ' + o.shop + '\nক্রেতা: ' + o.name + '\n' + o.items.map(i => i.name + ' ৳' + i.price).join('\n') + '\nডেলিভারি: ৳' + (o.delivery || 0) + '\nমোট: ৳' + (o.total + (o.delivery || 0)));
+    }
+    if(!rows.length) make('p', 'এই মাসে কোনো অর্ডার নেই।', out);
+  };
+});
+       </script>
 </body>
 </html>
