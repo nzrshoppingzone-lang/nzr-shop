@@ -372,6 +372,82 @@ item('❓ সাধারণ প্রশ্ন', info('অর্ডারের
 item('📞 যোগাযোগ', info('ইমেইল: nzrshoppingzone@gmail.com'));
 item('🚪 লগআউট', () => $('out').click());
 fill();
+</script> <script type="module">
+const f = document.getElementById('sform'), send = f.querySelector('button');
+const rules = document.createElement('p');
+rules.style.whiteSpace = 'pre-line';
+rules.textContent = `সেলার নিয়ম:
+১. সঠিক নাম, মোবাইল ও ঠিকানা দিতে হবে, প্রয়োজনে NID দেখাতে হবে।
+২. নকল, মেয়াদোত্তীর্ণ বা নিষিদ্ধ পণ্য বিক্রি করা যাবে না।
+৩. ছবি, দাম ও বিবরণ সত্যি হতে হবে।
+৪. অর্ডার ২৪ ঘণ্টার মধ্যে কনফার্ম বা বাতিল করতে হবে।
+৫. কনফার্মের ২ দিনের মধ্যে পণ্য পাঠাতে হবে।
+৬. ভাঙা বা ভুল পণ্য ৩ দিনের মধ্যে ফেরত নিতে হবে, খরচ সেলারের।
+৭. কমিশন ১০%, ডেলিভারির পর ৭ দিনের মধ্যে পাওনা পরিশোধ হবে।
+৮. কাস্টমারের তথ্য শুধু অর্ডারের কাজে ব্যবহার করা যাবে।
+৯. নিয়ম ভাঙলে সেলার বন্ধ করা হবে।`;
+const label = document.createElement('label'), tick = document.createElement('input');
+tick.type = 'checkbox'; tick.required = true; tick.name = 'agreed';
+tick.style.cssText = 'width:auto;margin-right:8px';
+label.style.display = 'block';
+label.append(tick, 'আমি সব নিয়ম মানছি');
+send.before(rules, label);
+</script> <script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,updateDoc,deleteField,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore(), $ = id => document.getElementById(id);
+const f = $('sform'), send = f.querySelector('button');
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+for(const [name, text] of [['nidFront','NID সামনের ছবি'],['nidBack','NID পেছনের ছবি']]){
+  const label = document.createElement('label'), input = document.createElement('input');
+  label.style.display = 'block';
+  input.type = 'file'; input.accept = 'image/*'; input.name = name; input.required = true;
+  label.append(text, input);
+  send.before(label);
+}
+async function shrink(file){
+  const b = await createImageBitmap(file), r = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = b.width * r; c.height = b.height * r;
+  c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.6);
+}
+f.onsubmit = async e => {
+  e.preventDefault();
+  const u = auth.currentUser;
+  try {
+    send.disabled = true; $('msg').textContent = 'পাঠানো হচ্ছে...';
+    const data = Object.fromEntries(new FormData(f));
+    data.nidFront = await shrink(data.nidFront);
+    data.nidBack = await shrink(data.nidBack);
+    await setDoc(doc(db,'sellers',u.uid), {...data, email:u.email, approved:false});
+    f.reset(); f.hidden = $('apply').hidden = true;
+    $('msg').textContent = 'আবেদন গেছে।'; alert('আবেদন গেছে।');
+  } catch(x) { alert('সমস্যা হয়েছে: ' + (x.code || x.message)); }
+  send.disabled = false;
+};
+const panel = document.createElement('div');
+$('admin').after(panel);
+make('style', 'body:not([data-tab=me]) #nid{display:none}', document.head);
+panel.id = 'nid';
+let stop = null;
+onAuthStateChanged(auth, async user => {
+  if(stop) stop();
+  stop = null; panel.textContent = '';
+  if(!user || !(await getDoc(doc(db,'admins',user.uid))).exists()) return;
+  stop = onSnapshot(collection(db,'sellers'), snap => {
+    panel.textContent = '';
+    snap.forEach(d => {
+      const s = d.data();
+      if(!s.nidFront) return;
+      const box = make('div', '', panel); box.className = 'box';
+      make('h3', 'NID: ' + (s.owner || s.email), box);
+      for(const src of [s.nidFront, s.nidBack]) make('img', '', box).src = src;
+      make('button', 'যাচাই শেষ, NID ছবি মুছুন', box).onclick = () => {
+        if(confirm('ছবি মুছবেন?')) updateDoc(d.ref, {nidFront:deleteField(), nidBack:deleteField()});
+      };
+    });
+  });
+});
 </script>
 </body>
 </html>
