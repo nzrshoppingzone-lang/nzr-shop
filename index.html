@@ -609,6 +609,47 @@ onAuthStateChanged(auth, async user => {
     if(!rows.length) make('p', 'এই মাসে কোনো অর্ডার নেই।', out);
   };
 });
-       </script>
+       </script> <script type="module">
+import {getAuth,onAuthStateChanged,sendEmailVerification} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,getDocs} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore(), $ = id => document.getElementById(id);
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+for(const p of $('sform').querySelectorAll('p')) p.textContent = p.textContent.replace('কমিশন ১০%', 'কমিশন ৫%');
+$('order').addEventListener('submit', e => {
+  const u = auth.currentUser;
+  if(u && !u.emailVerified){
+    e.preventDefault(); e.stopImmediatePropagation();
+    u.reload().then(() => {
+      if(u.emailVerified) return u.getIdToken(true).then(() => alert('ইমেইল যাচাই হয়েছে। আবার অর্ডার চাপুন।'));
+      return sendEmailVerification(u).then(() => alert('আপনার ইমেইলে যাচাই লিংক পাঠানো হয়েছে (Spam-ও দেখুন)। লিংকে চেপে আবার অর্ডার দিন।'));
+    }).catch(x => alert('সমস্যা: ' + x.code));
+  }
+}, true);
+const box = make('div', '', document.body); box.className = 'box'; box.id = 'safe';
+make('style', 'body:not([data-tab=me]) #safe{display:none}', document.head);
+const read = async name => { const a = []; (await getDocs(collection(db,name))).forEach(d => a.push({id:d.id, ...d.data()})); return a; };
+onAuthStateChanged(auth, async user => {
+  box.textContent = ''; box.hidden = true;
+  if(!user || !(await getDoc(doc(db,'admins',user.uid))).exists()) return;
+  box.hidden = false;
+  make('h3', 'নিরাপত্তা', box);
+  const check = make('button', 'অর্ডারের দাম যাচাই করুন', box), save = make('button', 'ডাটা ব্যাকআপ নামান', box), out = make('p', '', box);
+  out.style.whiteSpace = 'pre-line';
+  check.onclick = async () => {
+    const products = await read('products'), orders = await read('orders');
+    const bad = orders.filter(o => !o.status).filter(o =>
+      o.total !== o.items.reduce((s,i) => s + i.price, 0) ||
+      o.items.some(i => !products.some(p => p.name === i.name && p.price === i.price && (p.sellerId || '') === i.sellerId)));
+    out.textContent = bad.length ? '⚠️ মিলছে না:\n' + bad.map(o => o.name + ' | ৳' + o.total).join('\n') : '✅ অপেক্ষমাণ অর্ডারের দাম ঠিক আছে।';
+  };
+  save.onclick = async () => {
+    const data = {products:await read('products'), orders:await read('orders'), sellers:(await read('sellers')).map(({nidFront, nidBack, ...s}) => s)};
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:'application/json'}));
+    a.download = 'nzr-backup-' + new Date().toISOString().slice(0,10) + '.json';
+    a.click();
+  };
+});
+     </script>
 </body>
 </html>
