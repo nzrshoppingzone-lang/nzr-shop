@@ -825,6 +825,25 @@ $('add').onsubmit = async e => {
     alert(admin ? 'পণ্য যোগ হয়েছে।' : 'পণ্য জমা হয়েছে, অনুমোদনের পর দেখাবে।');
   } catch(x) { alert('সমস্যা: ' + (x.code || x.message)); }
 };
- </script>
+ </script> <style>#cart p{display:flex;align-items:center;gap:8px}#cart p img{width:56px;height:56px;object-fit:contain}</style>
+<script type="module">
+import {getFirestore,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const cart = document.getElementById('cart');
+let imgs = {};
+function show(){
+  for(const p of cart.querySelectorAll('p')){
+    const src = imgs[p.textContent.replace('✕','').trim()];
+    if(src && !p.querySelector('img')){
+      const i = new Image(); i.src = src; p.prepend(i);
+    }
+  }
+}
+new MutationObserver(show).observe(cart, {childList:true});
+onSnapshot(collection(getFirestore(),'products'), s => {
+  imgs = {};
+  s.forEach(d => { const p = d.data(); if(p.img) imgs[p.name + ' ৳' + p.price] = p.img; });
+  show();
+});
+   </script>
 </body>
 </html>
