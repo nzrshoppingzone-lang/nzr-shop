@@ -848,6 +848,60 @@ onSnapshot(collection(getFirestore(),'products'), s => {
 #cart p{flex-wrap:wrap}
 #cart p img{width:100%!important;height:200px!important;object-fit:contain;background:#f3f7fd;border-radius:10px}
 #cart p button{margin-left:auto}
-   </style>
+   </style> <style>
+body:not([data-tab=me]) #shopdash{display:none}
+#shopdash .row{border-top:1px solid #e5eaf3;padding:6px 0}
+#shopdash img{width:90px;height:90px;object-fit:contain;display:block}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,updateDoc,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore();
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+const box = make('div', '', document.body); box.id = 'shopdash'; box.className = 'box'; box.hidden = true;
+document.getElementById('add').before(box);
+const fail = x => alert('সমস্যা: ' + (x.code || x.message));
+let stop = null;
+onAuthStateChanged(auth, async user => {
+  stop?.(); stop = null; box.textContent = ''; box.hidden = true;
+  if(!user) return;
+  const ref = doc(db,'sellers',user.uid), shop = (await getDoc(ref)).data();
+  if(!shop?.approved) return;
+  const rate = (await getDoc(doc(db,'settings','shop'))).data()?.rate ?? 5;
+  box.hidden = false;
+  make('h3', '🏪 ' + (shop.shop || 'আমার দোকান'), box);
+  const logo = make('img', '', box); logo.hidden = !shop.logo; if(shop.logo) logo.src = shop.logo;
+  const file = make('input', '', make('label', 'দোকানের লোগো দিন', box));
+  file.type = 'file'; file.accept = 'image/*';
+  file.onchange = async () => {
+    try {
+      const b = await createImageBitmap(file.files[0]), r = Math.min(1, 300 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+      c.width = b.width * r; c.height = b.height * r; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/png');
+      await updateDoc(ref, {logo:data}); logo.src = data; logo.hidden = false;
+    } catch(x) { fail(x); }
+  };
+  const out = make('div', '', box);
+  stop = onSnapshot(query(collection(db,'orders'), where('sellerId','==',user.uid)), snap => {
+    const orders = []; snap.forEach(d => orders.push({ref:d.ref, ...d.data()}));
+    const sum = a => a.reduce((s,o) => s + o.total, 0);
+    const net = n => n - Math.round(n * rate / 100);
+    const done = orders.filter(o => o.status === 'ডেলিভারি হয়েছে'), paid = done.filter(o => o.paid);
+    out.textContent = '';
+    make('h3', 'বিক্রির হিসাব', out);
+    make('p', 'মোট বিক্রি: ৳' + sum(done) + ' | কমিশন (' + rate + '%): ৳' + (sum(done) - net(sum(done))), out);
+    make('p', 'পেয়েছেন: ৳' + net(sum(paid)) + ' | বাকি: ৳' + (net(sum(done)) - net(sum(paid))), out);
+    make('h3', 'ডেলিভারি আপডেট', out);
+    for(const o of orders.filter(o => o.status === 'কনফার্ম')){
+      const row = make('div', o.name + ' | ৳' + o.total + ' ', out); row.className = 'row';
+      if(o.shipped) make('b', '🚚 পাঠানো হয়েছে', row);
+      else make('button', 'পাঠিয়েছি', row).onclick = () => updateDoc(o.ref, {shipped:true}).catch(fail);
+    }
+    make('h3', 'পেমেন্ট হিস্টোরি', out);
+    for(const o of paid) make('div', (o.createdAt?.toDate().toLocaleDateString('bn-BD') || '') + ' অর্ডার | ৳' + net(o.total) + ' পরিশোধিত', out).className = 'row';
+    if(!paid.length) make('p', 'এখনো কোনো পেমেন্ট নেই।', out);
+  }, fail);
+});
+</script>
 </body>
 </html>
