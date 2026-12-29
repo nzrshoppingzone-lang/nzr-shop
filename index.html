@@ -770,6 +770,61 @@ onAuthStateChanged(auth, async user => {
     ask('📝 অভিযোগ করুন', 'অভিযোগ', ['আপনার অভিযোগ লিখুন']);
   }
 });
+ </script> <style>#products .box.wait{display:none}</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,addDoc,updateDoc,deleteField,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const auth = getAuth(), db = getFirestore(), $ = id => document.getElementById(id), list = $('products');
+let products = [], admin = false, seller = null, follow = [];
+try { follow = JSON.parse(localStorage.getItem('follow')) || []; } catch(e) {}
+function mark(){
+  for(const box of list.children){
+    const h = box.querySelector('h3'); if(!h) continue;
+    const p = products.find(x => h.textContent === x.name + ' | ৳' + x.price);
+    if(!p) continue;
+    box.querySelectorAll('.p3').forEach(e => e.remove());
+    const add = (tag, text, fn) => { const e = document.createElement(tag); e.textContent = text; e.className = 'p3'; if(fn) e.onclick = fn; box.append(e); };
+    const mine = auth.currentUser?.uid === p.sellerId;
+    box.classList.toggle('wait', !!p.pending && !admin && !mine);
+    if(p.pending && mine) add('b', '⏳ অনুমোদনের অপেক্ষায়');
+    if(p.pending && admin) add('button', '✅ পণ্য অনুমোদন দিন', () => updateDoc(doc(db,'products',p.id), {pending:deleteField()}).catch(x => alert('সমস্যা: ' + x.code)));
+    if(p.shop){
+      const on = follow.includes(p.sellerId);
+      add('p', '🏪 ' + p.shop);
+      add('button', on ? '✔ ফলো করছেন' : '+ দোকান ফলো', () => {
+        follow = on ? follow.filter(i => i !== p.sellerId) : [...follow, p.sellerId];
+        try { localStorage.setItem('follow', JSON.stringify(follow)); } catch(e) {}
+        mark();
+      });
+      box.style.order = on ? -1 : '';
+    }
+  }
+}
+new MutationObserver(mark).observe(list, {childList:true});
+onSnapshot(collection(db,'products'), s => { products = []; s.forEach(d => products.push({id:d.id, ...d.data()})); mark(); });
+onAuthStateChanged(auth, async user => {
+  admin = false; seller = null; mark();
+  if(!user) return;
+  admin = (await getDoc(doc(db,'admins',user.uid))).exists();
+  const s = (await getDoc(doc(db,'sellers',user.uid))).data();
+  seller = s?.approved ? s : null; mark();
+});
+async function shrink(file){
+  const b = await createImageBitmap(file), r = Math.min(1, 600 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = b.width * r; c.height = b.height * r;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(b,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+$('add').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  try {
+    const p = {name:f.pname.value, price:Number(f.price.value), desc:f.desc.value, sellerId:auth.currentUser.uid};
+    if(!admin){ p.pending = true; p.shop = seller?.shop || ''; }
+    if(f.photo.files[0]) p.img = await shrink(f.photo.files[0]);
+    await addDoc(collection(db,'products'), p); f.reset();
+    alert(admin ? 'পণ্য যোগ হয়েছে।' : 'পণ্য জমা হয়েছে, অনুমোদনের পর দেখাবে।');
+  } catch(x) { alert('সমস্যা: ' + (x.code || x.message)); }
+};
  </script>
 </body>
 </html>
