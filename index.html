@@ -844,6 +844,10 @@ onSnapshot(collection(getFirestore(),'products'), s => {
   s.forEach(d => { const p = d.data(); if(p.img) imgs[p.name + ' ৳' + p.price] = p.img; });
   show();
 });
-   </script>
+   </script> <style>
+#cart p{flex-wrap:wrap}
+#cart p img{width:100%!important;height:200px!important;object-fit:contain;background:#f3f7fd;border-radius:10px}
+#cart p button{margin-left:auto}
+   </style>
 </body>
 </html>
