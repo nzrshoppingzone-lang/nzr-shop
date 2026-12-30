@@ -902,6 +902,55 @@ onAuthStateChanged(auth, async user => {
     if(!paid.length) make('p', 'এখনো কোনো পেমেন্ট নেই।', out);
   }, fail);
 });
+</script> <style>
+#prof .ava{width:70px;height:70px;border-radius:50%;object-fit:cover;background:#fff;float:left;margin-right:12px;display:flex;align-items:center;justify-content:center;font-size:2rem}
+#prof #counts{clear:both;display:flex;gap:8px;padding-top:8px}
+#prof #counts button{flex:1;background:#fff;color:#10213f;margin:0}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db = getFirestore(), list = document.getElementById('products'), prof = document.getElementById('prof');
+const load = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch(e) { return []; } };
+let wish = load('wish');
+const counts = document.createElement('div'); counts.id = 'counts';
+const wb = document.createElement('button'), fb = document.createElement('button');
+counts.append(wb, fb); prof.querySelector('#stat').before(counts);
+const count = () => { wb.textContent = '♡ Wishlist ' + wish.length; fb.textContent = '🏪 Followed ' + load('follow').length; };
+wb.onclick = () => alert(wish.join('\n') || 'উইশলিস্ট খালি।');
+fb.onclick = () => { count(); alert(load('follow').length + 'টি দোকান ফলো করছেন।'); };
+function hearts(){
+  for(const box of list.children){
+    const h = box.querySelector('h3'); if(!h || box.querySelector('.heart')) continue;
+    const b = document.createElement('button'); b.className = 'heart';
+    const draw = () => b.textContent = wish.includes(h.textContent) ? '❤️ উইশলিস্টে আছে' : '♡ উইশলিস্ট';
+    b.onclick = () => {
+      wish = wish.includes(h.textContent) ? wish.filter(x => x !== h.textContent) : [...wish, h.textContent];
+      try { localStorage.setItem('wish', JSON.stringify(wish)); } catch(e) {}
+      draw(); count();
+    };
+    draw(); box.append(b);
+  }
+}
+new MutationObserver(hearts).observe(list, {childList:true});
+hearts();
+document.querySelector('#nav [data-t=me]')?.addEventListener('click', count);
+onAuthStateChanged(getAuth(), async user => {
+  prof.querySelector('.ava')?.remove();
+  counts.style.display = 'none';
+  if(!user) return;
+  const shop = (await getDoc(doc(db,'sellers',user.uid))).data();
+  const seller = shop?.approved === true;
+  const ava = document.createElement(seller && shop.logo ? 'img' : 'div');
+  ava.className = 'ava';
+  if(seller && shop.logo) ava.src = shop.logo; else ava.textContent = seller ? '🏪' : '🙂';
+  prof.querySelector('.ava')?.remove();
+  prof.prepend(ava);
+  let me = {}; try { me = JSON.parse(localStorage.getItem('me')) || {}; } catch(e) {}
+  prof.querySelector('b').textContent = seller ? shop.shop : (me.cname || user.email.split('@')[0]);
+  counts.style.display = seller ? 'none' : 'flex';
+  count();
+});
 </script>
 </body>
 </html>
