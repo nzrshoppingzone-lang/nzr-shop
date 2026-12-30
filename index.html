@@ -1107,7 +1107,7 @@ onAuthStateChanged(getAuth(), async user => {
   watch('products', a => products = a);
 });
         </script> <style>.off{display:none!important}</style>
-
+<script type="module">
 (() => {
   const clear = () => document.querySelectorAll('.off').forEach(e => e.classList.remove('off'));
   const tab = t => document.querySelector('#nav [data-t=' + t + ']')?.click();
