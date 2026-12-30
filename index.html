@@ -1003,6 +1003,39 @@ onAuthStateChanged(getAuth(), async user => {
   for(const name of Object.keys(data))
     stops.push(onSnapshot(collection(db,name), s => { data[name] = []; s.forEach(d => data[name].push(d.data())); draw(); }));
 });
- </script>
+ </script> <style>
+#side{display:none;position:fixed;left:0;top:0;bottom:60px;width:76px;background:#14213d;overflow:auto;z-index:4}
+#side button{display:block;width:100%;background:none;color:#fff;border:0;margin:0;padding:10px 2px;font-size:.7rem}
+#side button:first-child{background:#ff5a1f}
+body[data-tab=me]:has(#adm:not([hidden])){padding-left:84px}
+body[data-tab=me]:has(#adm:not([hidden])) #side{display:block}
+#adm .card:nth-child(1){border-left:5px solid #ff5a1f}
+#adm .card:nth-child(2){border-left:5px solid #6a3fd1}
+#adm .card:nth-child(3){border-left:5px solid #12a85a}
+#adm .card:nth-child(4){border-left:5px solid #1877f2}
+</style>
+<script>
+(() => {
+  const side = document.createElement('div'); side.id = 'side';
+  document.body.append(side);
+  const tab = t => document.querySelector('#nav [data-t=' + t + ']')?.click();
+  const go = id => { tab('me'); document.getElementById(id)?.scrollIntoView(); };
+  for(const [icon, name, fn] of [
+    ['🏠','হোম', () => scrollTo(0,0)],
+    ['📦','পণ্য', () => go('add')],
+    ['🛍️','অর্ডার', () => go('oh')],
+    ['🏷️','অফার', () => go('dash')],
+    ['💰','হিসাব', () => go('tax')],
+    ['🏪','দোকান', () => go('admin')],
+    ['💬','কাস্টমার', () => tab('chat')],
+    ['⚙️','সেটিং', () => go('set')],
+    ['🎧','সহায়তা', () => go('menu')]
+  ]){
+    const b = document.createElement('button');
+    b.type = 'button'; b.innerText = icon + '\n' + name; b.onclick = fn;
+    side.append(b);
+  }
+})();
+</script>
 </body>
 </html>
