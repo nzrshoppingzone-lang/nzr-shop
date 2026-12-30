@@ -1106,6 +1106,42 @@ onAuthStateChanged(getAuth(), async user => {
   watch('orders', a => orders = a);
   watch('products', a => products = a);
 });
-        </script>
+        </script> <style>.off{display:none!important}</style>
+<script>
+(() => {
+  const clear = () => document.querySelectorAll('.off').forEach(e => e.classList.remove('off'));
+  const tab = t => document.querySelector('#nav [data-t=' + t + ']')?.click();
+  const open = ids => {
+    tab('me'); clear();
+    for(const el of document.body.children){
+      if(['nav','side','sside','toast','talk','view'].includes(el.id) || ['SCRIPT','STYLE','H1'].includes(el.tagName)) continue;
+      if(!ids.some(id => el.id === id)) el.classList.add('off');
+    }
+    scrollTo(0,0);
+  };
+  const pages = {
+    side:{'হোম':['adm'],'পণ্য':['add'],'অর্ডার':['oh','orders'],'অফার':['dash'],'হিসাব':['tax','safe'],'দোকান':['admin','nid','pending'],'সেটিং':['set','dk'],'সহায়তা':['menu','prof']},
+    sside:{'ড্যাশবোর্ড':['sc'],'পণ্য যোগ':['add'],'অর্ডার':['oh','orders'],'রিপোর্ট':['shopdash'],'দোকান':['shopdash','prof'],'হিসাব':['shopdash','req'],'সেটিং':['menu','dk']}
+  };
+  for(const [id, map] of Object.entries(pages)){
+    for(const b of document.getElementById(id)?.children || []){
+      const name = Object.keys(map).find(n => b.textContent.endsWith(n));
+      if(name) b.onclick = () => open(map[name]);
+      else if(b.textContent.endsWith('কাস্টমার') || b.textContent.endsWith('সহায়তা')) b.onclick = () => { clear(); tab('chat'); };
+      else if(b.textContent.endsWith('আমার পণ্য')) b.onclick = () => { clear(); tab('home'); };
+    }
+  }
+  const home = () => {
+    const adm = document.getElementById('adm');
+    if(adm && !adm.hidden) open(['adm']);
+    else if(document.body.classList.contains('seller')) open(['sc']);
+  };
+  document.getElementById('nav').addEventListener('click', e => {
+    if(!e.isTrusted) return;
+    if(e.target.closest('[data-t=me]')) home(); else clear();
+  });
+  document.getElementById('out').addEventListener('click', clear);
+})();
+                                                                                                                                                                </script>
 </body>
 </html>
