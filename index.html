@@ -951,6 +951,58 @@ onAuthStateChanged(getAuth(), async user => {
   counts.style.display = seller ? 'none' : 'flex';
   count();
 });
-</script>
+</script> <style>
+body:not([data-tab=me]) #adm{display:none}
+#adm .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#adm .card{background:#fff;border-radius:12px;padding:12px;border:1px solid #e5eaf3}
+#adm .card b{display:block;font-size:1.4rem}
+#adm svg{width:100%;background:#fff;border-radius:12px}
+#adm .todo{display:block;width:100%;text-align:left;background:#fff;color:#10213f}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db = getFirestore();
+const make = (tag, text, parent, cls) => { const e = document.createElement(tag); e.textContent = text; if(cls) e.className = cls; parent.appendChild(e); return e; };
+const root = make('div', '', document.body); root.id = 'adm'; root.hidden = true;
+document.querySelector('h1').after(root);
+let stops = [], data = {orders:[], sellers:[], products:[]};
+function draw(){
+  root.textContent = '';
+  const {orders, sellers, products} = data;
+  const live = orders.filter(o => o.status !== 'বাতিল');
+  const done = orders.filter(o => o.status === 'ডেলিভারি হয়েছে');
+  make('h2', 'স্বাগতম, অ্যাডমিন!', root);
+  const cards = make('div', '', root, 'cards');
+  for(const [label, value] of [['🛍️ মোট অর্ডার', orders.length], ['৳ ডেলিভারি হওয়া বিক্রি', '৳' + done.reduce((s,o) => s + o.total, 0)], ['👥 অর্ডার করা কাস্টমার', new Set(orders.map(o => o.uid)).size], ['🏪 চালু দোকান', sellers.filter(s => s.approved).length]])
+    make('b', value, make('div', label, cards, 'card'));
+  make('h3', 'গত ৩০ দিনের অর্ডার (৳)', root);
+  const days = Array(30).fill(0), start = new Date(); start.setHours(0,0,0,0); start.setDate(start.getDate() - 29);
+  for(const o of live){
+    const t = o.createdAt?.toDate(); if(!t || t < start) continue;
+    days[Math.min(29, Math.floor((t - start) / 864e5))] += o.total;
+  }
+  const max = Math.max(...days, 1);
+  const points = days.map((v,i) => (10 + i * 300 / 29) + ',' + (130 - v / max * 110)).join(' ');
+  const box = make('div', '', root);
+  box.innerHTML = '<svg viewBox="0 0 320 140"><polygon points="10,130 ' + points + ' 310,130" fill="#ffe3d6"/><polyline points="' + points + '" fill="none" stroke="#ff5a1f" stroke-width="2"/></svg>';
+  make('small', 'সর্বোচ্চ দিন: ৳' + Math.max(...days), box);
+  make('h3', 'করণীয়', root);
+  const todo = (n, text, id) => { if(n) make('button', text + ': ' + n + ' ›', root, 'todo').onclick = () => document.getElementById(id)?.scrollIntoView(); };
+  const a = orders.filter(o => !o.status).length, b = sellers.filter(s => !s.approved).length, c = products.filter(p => p.pending).length;
+  todo(a, '📦 অপেক্ষমাণ অর্ডার', 'oh');
+  todo(b, '🏪 সেলার আবেদন/বন্ধ দোকান', 'admin');
+  todo(c, '🛒 পণ্য অনুমোদন বাকি', 'req');
+  if(!a && !b && !c) make('p', '✅ কোনো কাজ বাকি নেই।', root);
+  if(c) make('small', 'পণ্য অনুমোদন দিতে হোম ট্যাবে যান।', root);
+}
+onAuthStateChanged(getAuth(), async user => {
+  stops.forEach(s => s()); stops = []; root.hidden = true; root.textContent = '';
+  if(!user || !(await getDoc(doc(db,'admins',user.uid))).exists()) return;
+  root.hidden = false;
+  for(const name of Object.keys(data))
+    stops.push(onSnapshot(collection(db,name), s => { data[name] = []; s.forEach(d => data[name].push(d.data())); draw(); }));
+});
+ </script>
 </body>
 </html>
