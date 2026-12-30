@@ -1107,7 +1107,7 @@ onAuthStateChanged(getAuth(), async user => {
   watch('products', a => products = a);
 });
         </script> <style>.off{display:none!important}</style>
-<script>
+
 (() => {
   const clear = () => document.querySelectorAll('.off').forEach(e => e.classList.remove('off'));
   const tab = t => document.querySelector('#nav [data-t=' + t + ']')?.click();
@@ -1142,6 +1142,51 @@ onAuthStateChanged(getAuth(), async user => {
   });
   document.getElementById('out').addEventListener('click', clear);
 })();
-</script>                                                                                                                                                                </script>
+</script> <style>
+#cm{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+#cm button{margin:0;padding:18px 6px;background:#fff;color:#10213f;border:1px solid #d8e0ef}
+body.customer[data-tab=me] #cm{display:grid}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db = getFirestore();
+const cm = document.createElement('div'); cm.id = 'cm';
+document.body.append(cm);
+document.getElementById('prof').after(cm);
+const open = ids => {
+  for(const el of document.body.children){
+    if(['nav','toast','talk','view'].includes(el.id) || ['SCRIPT','STYLE','H1'].includes(el.tagName)) continue;
+    el.classList.toggle('off', !ids.includes(el.id));
+  }
+  scrollTo(0,0);
+};
+const home = () => open(['prof','cm']);
+for(const [label, ids] of [['📦 আমার অর্ডার',['oh','orders']],['↩️ রিফান্ড ও অভিযোগ',['req']],['⚙️ সেটিং',['menu','dk']],['🏪 সেলার আবেদন',['sform']]]){
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+  b.onclick = () => {
+    if(ids[0] === 'sform'){
+      const apply = document.getElementById('apply');
+      if(apply.hidden) return alert('আপনার আবেদন আগেই জমা আছে।');
+      apply.click();
+    }
+    open([...ids, 'cm']);
+  };
+  cm.append(b);
+}
+document.getElementById('nav').addEventListener('click', e => {
+  if(e.isTrusted && e.target.closest('[data-t=me]') && document.body.classList.contains('customer')) home();
+});
+onAuthStateChanged(getAuth(), async user => {
+  document.body.classList.remove('customer');
+  cm.classList.remove('off');
+  if(!user) return document.querySelectorAll('.off').forEach(e => e.classList.remove('off'));
+  const admin = (await getDoc(doc(db,'admins',user.uid))).exists();
+  const shop = (await getDoc(doc(db,'sellers',user.uid))).data();
+  if(admin || shop?.approved) return;
+  document.body.classList.add('customer');
+  if(document.body.dataset.tab === 'me') home();
+});
+           </script>                                                                                                                                                                </script>
 </body>
 </html>
