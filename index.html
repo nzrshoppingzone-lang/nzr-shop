@@ -1036,6 +1036,76 @@ body[data-tab=me]:has(#adm:not([hidden])) #side{display:block}
     side.append(b);
   }
 })();
-</script>
+</script> <style>
+#sc,#sside{display:none}
+body.seller[data-tab=me]{padding-left:84px}
+body.seller[data-tab=me] #sc{display:block}
+body.seller[data-tab=me] #sside{display:block;position:fixed;left:0;top:0;bottom:60px;width:76px;background:#0d1b4c;overflow:auto;z-index:4}
+#sside button{display:block;width:100%;background:none;color:#fff;border:0;margin:0;padding:10px 2px;font-size:.7rem}
+#sside button:first-child{background:#ff6a13}
+#sc .hero{background:linear-gradient(90deg,#0033c4,#5b16c9);color:#fff;border-radius:14px;padding:16px;font-weight:700;font-size:1.15rem}
+#sc .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#sc .card{border-radius:12px;padding:12px;background:#e6eeff;color:#10213f}
+#sc .card:nth-child(2){background:#e2f7ea}#sc .card:nth-child(3){background:#efe6fd}#sc .card:nth-child(4){background:#ffeadf}
+#sc .card b{display:block;font-size:1.4rem}
+#sc svg{width:100%;background:#fff;border-radius:12px}
+#sc .row{display:flex;gap:10px;align-items:center;background:#fff;border-bottom:1px solid #e5eaf3;padding:8px}
+#sc .row img{width:48px;height:48px;object-fit:contain}
+</style>
+<script type="module">
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db = getFirestore();
+const make = (tag, text, parent, cls) => { const e = document.createElement(tag); e.textContent = text; if(cls) e.className = cls; parent.appendChild(e); return e; };
+const root = make('div', '', document.body); root.id = 'sc';
+document.querySelector('h1').after(root);
+const side = make('div', '', document.body); side.id = 'sside';
+const go = id => document.getElementById(id)?.scrollIntoView();
+const tab = t => document.querySelector('#nav [data-t=' + t + ']')?.click();
+for(const [icon, name, fn] of [['🏠','ড্যাশবোর্ড',() => scrollTo(0,0)],['➕','পণ্য যোগ',() => go('add')],['📦','আমার পণ্য',() => tab('home')],['🛒','অর্ডার',() => go('oh')],['📊','রিপোর্ট',() => go('shopdash')],['🏪','দোকান',() => go('shopdash')],['💰','হিসাব',() => go('shopdash')],['⚙️','সেটিং',() => go('menu')],['🎧','সহায়তা',() => tab('chat')]]){
+  const b = make('button', '', side); b.type = 'button'; b.innerText = icon + '\n' + name; b.onclick = fn;
+}
+let stops = [];
+onAuthStateChanged(getAuth(), async user => {
+  stops.forEach(s => s()); stops = []; root.textContent = ''; document.body.classList.remove('seller');
+  if(!user) return;
+  const shop = (await getDoc(doc(db,'sellers',user.uid))).data();
+  if(!shop?.approved) return;
+  const rate = (await getDoc(doc(db,'settings','shop'))).data()?.rate ?? 5;
+  document.body.classList.add('seller');
+  let orders = [], products = [];
+  const draw = () => {
+    root.textContent = '';
+    make('h2', (shop.shop || 'আমার দোকান') + ' · Seller Center', root);
+    make('div', '📣 NZR Shopping Zone-এর সাথে আপনার বিক্রি বাড়ান', root, 'hero');
+    const cards = make('div', '', root, 'cards');
+    const done = orders.filter(o => o.status === 'ডেলিভারি হয়েছে');
+    for(const [label, value] of [['🛒 মোট অর্ডার', orders.length], ['৳ মোট বিক্রি', '৳' + done.reduce((s,o) => s + o.total, 0)], ['📦 আমার পণ্য', products.length], ['⏳ অপেক্ষমাণ', orders.filter(o => !o.status).length]])
+      make('b', value, make('div', label, cards, 'card'));
+    make('h3', '📊 গত ৩০ দিনের অর্ডার', root);
+    const days = Array(30).fill(0), start = new Date(); start.setHours(0,0,0,0); start.setDate(start.getDate() - 29);
+    for(const o of orders){
+      const t = o.createdAt?.toDate(); if(!t || t < start || o.status === 'বাতিল') continue;
+      days[Math.min(29, Math.floor((t - start) / 864e5))] += o.total;
+    }
+    const max = Math.max(...days, 1), pts = days.map((v,i) => (10 + i * 300 / 29) + ',' + (130 - v / max * 110)).join(' ');
+    make('div', '', root).innerHTML = '<svg viewBox="0 0 320 140"><polygon points="10,130 ' + pts + ' 310,130" fill="#ffe3d6"/><polyline points="' + pts + '" fill="none" stroke="#ff6a13" stroke-width="2"/></svg>';
+    make('h3', 'সাম্প্রতিক অর্ডার', root);
+    const recent = [...orders].sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0,3);
+    for(const o of recent){
+      const row = make('div', '', root, 'row'), p = products.find(x => x.name === o.items[0]?.name);
+      if(p?.img) make('img', '', row).src = p.img;
+      make('span', o.items.map(i => i.name).join(', ') + ' · ৳' + o.total + ' · ' + (o.status || 'অপেক্ষায়'), row);
+      row.onclick = () => go('oh');
+    }
+    if(!recent.length) make('p', 'এখনো কোনো অর্ডার নেই।', root);
+    make('p', '✅ দোকানের অবস্থা: চালু (NZR অনুমোদিত)', root);
+    make('p', '% প্ল্যাটফর্ম কমিশন: ' + rate + '%', root);
+  };
+  const watch = (name, set) => stops.push(onSnapshot(query(collection(db,name), where('sellerId','==',user.uid)), s => { const a = []; s.forEach(d => a.push(d.data())); set(a); draw(); }));
+  watch('orders', a => orders = a);
+  watch('products', a => products = a);
+});
+        </script>
 </body>
 </html>
